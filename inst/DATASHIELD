@@ -10,6 +10,7 @@ AggregateMethods:
     conleyregDS,
     splmDS,
     weigenDS,
-    spatialPlotDS
+    spatialPlotDS,
+    groupglmerSLMADS2
 
     
