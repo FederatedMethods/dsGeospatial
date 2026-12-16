@@ -17,3 +17,8 @@ importFrom(spdep,
   moran.mc,
   moran.test
 )
+export(groupglmerSLMADS2)
+export(groupglmer)
+importFrom(spdep,moran.mc)
+importFrom(spdep,moran.test)
+export(groupglmer)
