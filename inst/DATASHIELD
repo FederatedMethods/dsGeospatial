@@ -10,5 +10,6 @@ AggregateMethods:
     conleyregDS,
     splmDS,
     weigenDS,
-    plotSpatialDS
+    spatialPlotDS
+
     
