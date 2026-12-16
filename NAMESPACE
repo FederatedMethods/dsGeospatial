@@ -13,5 +13,7 @@ export(plotSpatialDS)
 export(spatialPlotDS)
 export(splmDS)
 export(weigenDS)
-importFrom(spdep,moran.mc)
-importFrom(spdep,moran.test)
+importFrom(spdep,
+  moran.mc,
+  moran.test
+)
