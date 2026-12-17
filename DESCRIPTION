@@ -16,7 +16,12 @@ Imports:
     spatialreg,
     GWmodel,
     conleyreg,
-    glue
+    glue,
+    dsBase,
+    lme4,
+    sf,
+    spmodel,
+    spmoran
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 8.0.0
