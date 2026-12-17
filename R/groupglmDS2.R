@@ -180,8 +180,45 @@ groupglmDS2 <- function (formula, family, beta.vect, offset, weights, dataName, 
   if (!is.character(index) || length(index) != 1L ||
       !index %in% names(dataDF))
     stop("'index' must be a column name in dataName")
-  if (!is.list(beta.vect) || is.null(names(beta.vect)))
-    stop("'beta.vect' must be a named list of coefficients by group")
+  # NEW: Validate the transmitted character string
+  if (!is.character(beta.vect) ||
+      length(beta.vect) != 1L ||
+      is.na(beta.vect) ||
+      !nzchar(beta.vect)) {
+    stop("'beta.vect' must be a non-empty character string")
+  }
+  
+  # NEW: Reconstruct group-specific coefficient vectors
+  beta.parts <- strsplit(beta.vect, ";", fixed = TRUE)[[1]]
+  
+  beta.parts <- strsplit(beta.parts, ":", fixed = TRUE)
+  
+  if (any(lengths(beta.parts) != 2L)) {
+    stop("Invalid grouped coefficient format")
+  }
+  
+  group.ids <- vapply(beta.parts, function(x) {
+    x[1]
+  }, character(1))
+  
+  if (any(!nzchar(group.ids)) || anyDuplicated(group.ids)) {
+    stop("Invalid or duplicated group identifiers")
+  }
+  
+  beta.vect <- lapply(beta.parts, function(x) {
+    coefficients <- suppressWarnings(
+      as.numeric(strsplit(x[2], ",", fixed = TRUE)[[1]])
+    )
+    
+    if (length(coefficients) == 0L ||
+        any(!is.finite(coefficients))) {
+      stop("Invalid regression coefficients")
+    }
+    
+    coefficients
+  })
+  
+  names(beta.vect) <- group.ids
   
   group.rows <- split(seq_len(nrow(dataDF)), dataDF[[index]], drop = TRUE)
   results <- vector("list", length(group.rows))
