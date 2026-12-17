@@ -1,6 +1,8 @@
 AggregateMethods:
     MeanSdGpDS,
     groupcorDS,
+    groupglmDS1,
+    groupglmDS2,
     asFactorDS3,
     MoransI,
     Localmoran,
