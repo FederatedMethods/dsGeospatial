@@ -1,3 +1,159 @@
+#' Calculate Group-Specific GLM Iteration Statistics
+#'
+#' @description
+#' Server-side aggregate function that calculates group-specific score
+#' vectors, information matrices and deviance values for iterative
+#' fitting of generalised linear models (GLMs) within DataSHIELD.
+#'
+#' @details
+#' This function is called iteratively by the client-side function
+#' \code{ds.groupglm()} following the initial model validation
+#' performed by \code{groupglmDS1()}.
+#'
+#' The server-side data are partitioned into groups according to
+#' the grouping variable specified by \code{index}. Each group
+#' is processed independently using its corresponding regression
+#' coefficient vector supplied through \code{beta.vect}.
+#'
+#' Groups without a corresponding coefficient vector are skipped.
+#' Observations with missing values in the grouping variable are
+#' excluded from the group-specific analysis.
+#'
+#' For each group, an initial GLM is fitted using a single iteration
+#' to construct the response vector and design matrix.
+#' Observations with missing values in the model variables, weights
+#' or offset, where applicable, are excluded from model fitting.
+#'
+#' The function calculates the components required for the iterative
+#' reweighted least squares (IRLS) algorithm, including:
+#' \itemize{
+#'   \item Linear predictor using the current regression coefficients.
+#'   \item Expected response using the inverse link function.
+#'   \item Working weights based on the specified GLM family.
+#'   \item Information matrix.
+#'   \item Score vector.
+#'   \item Model deviance.
+#' }
+#'
+#' When prior weights are specified, they are incorporated into
+#' the working weights and deviance calculations. When an offset
+#' is specified, it is added to the linear predictor.
+#'
+#' The group-specific statistics are returned to the client, where
+#' they can be aggregated across participating DataSHIELD studies
+#' to update the regression coefficients for each group.
+#'
+#' @section Disclosure control:
+#' Disclosure thresholds are obtained from the DataSHIELD server
+#' settings using \code{dsBase::listDisclosureSettingsDS()}.
+#'
+#' Backup disclosure checks are performed independently for each
+#' group to identify potential disclosure risks during iterative
+#' model fitting.
+#'
+#' The following checks are performed:
+#' \itemize{
+#'   \item Model saturation: the number of model parameters must
+#'     not exceed the proportion of observations specified by
+#'     \code{nfilter.glm}.
+#'   \item Response variable: if the response contains exactly two
+#'     distinct non-missing values, both categories must satisfy
+#'     the minimum frequency threshold specified by
+#'     \code{nfilter.tab}.
+#'   \item Design matrix: columns containing exactly two distinct
+#'     non-missing values are checked against the minimum
+#'     frequency threshold.
+#'   \item Weights: if the weights vector contains exactly two
+#'     distinct non-missing values, both categories must satisfy
+#'     the minimum frequency threshold.
+#'   \item Offset: if the offset vector contains exactly two
+#'     distinct non-missing values, both categories must satisfy
+#'     the minimum frequency threshold.
+#' }
+#'
+#' If any of these disclosure checks fail, the information matrix
+#' and score vector for the affected group are replaced with
+#' \code{NA}, and the disclosure risk indicator is set to 1.
+#' The corresponding error messages are returned to the client.
+#'
+#' These backup checks are intended to prevent the release of
+#' score vectors and information matrices when the initial
+#' disclosure checks in \code{groupglmDS1()} have been circumvented
+#' or when a disclosure risk is identified during model fitting.
+#'
+#' @param formula A character string or formula object specifying
+#'   the regression model in the form \code{response ~ predictors}.
+#' @param family A GLM family specification accepted by
+#'   \code{stats::glm()}, such as \code{"gaussian"},
+#'   \code{"binomial"} or \code{"poisson"}.
+#' @param beta.vect A named list of numeric vectors containing the
+#'   current regression coefficient estimates for each group.
+#'   List names must correspond to the levels of the grouping
+#'   variable, and coefficients must follow the order of the
+#'   columns in the corresponding design matrix.
+#' @param offset Character string specifying the name of the
+#'   offset variable in \code{dataName}, or \code{NULL} if no
+#'   offset is specified.
+#' @param weights Character string specifying the name of the
+#'   prior weights variable in \code{dataName}, or \code{NULL}
+#'   if no weights are specified.
+#' @param dataName Character string specifying the name of the
+#'   data frame available in the server-side environment.
+#' @param index Character string specifying the name of the
+#'   grouping column within the server-side data frame.
+#'
+#' @return
+#' A named list containing group-specific model iteration statistics.
+#' Each processed group contains the following components:
+#' \describe{
+#'   \item{family}{GLM family object used for model fitting.}
+#'   \item{info.matrix}{Information matrix calculated using the
+#'     current regression coefficients and working weights.}
+#'   \item{score.vect}{Score vector calculated using the current
+#'     regression coefficients.}
+#'   \item{numsubs}{Number of observations used in the
+#'     group-specific model calculations after excluding missing
+#'     values in the model variables, weights and offset.}
+#'   \item{dev}{Group-specific model deviance.}
+#'   \item{Nvalid}{Number of observations with complete values
+#'     in the response and predictor variables, before additional
+#'     exclusions due to missing weights or offset.}
+#'   \item{Nmissing}{Number of observations with missing values
+#'     in the response or predictor variables.}
+#'   \item{Ntotal}{Total number of observations in the group
+#'     before excluding missing values.}
+#'   \item{disclosure.risk}{Numeric disclosure risk indicator,
+#'     where 0 indicates that the implemented disclosure checks
+#'     have passed and 1 indicates a potential disclosure risk.}
+#'   \item{errorMessage2}{Character vector containing disclosure
+#'     error messages, or \code{"No errors"} if all implemented
+#'     disclosure checks have passed.}
+#' }
+#'
+#' Groups without a corresponding coefficient vector in
+#' \code{beta.vect} retain a \code{NULL} entry in the returned list.
+#'
+#' @examples
+#' \dontrun{
+#' # Assuming DataSHIELD connections have been established and
+#' # a data frame named D has been assigned on the server.
+#'
+#' # Fit separate logistic regression models for each LSOA.
+#' # groupglmDS2() is called internally during model fitting.
+#' result <- dsGeospatialClient::ds.groupglm(
+#'   formula = has_asthma ~ distance_local_greenspace,
+#'   data = "D",
+#'   family = "binomial",
+#'   index = "lsoa11cd",
+#'   datasources = conns
+#' )
+#' }
+#'
+#' @seealso \code{\link{groupglmDS1}}, \code{\link[stats]{glm}}
+#'
+#' @author DataSHIELD Development Team
+#' @export
+
 groupglmDS2 <- function (formula, family, beta.vect, offset, weights, dataName, index) {
   
   #############################################################
